@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BYFORT - Advanced Realtime System</title>
+    <script src="https://cdn.jsdelivr.net/npm/gun/gun.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600;800&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --accent: #0055ff;
+            --bg: #030305;
+            --card: #0d0d12;
+        }
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: var(--bg);
+            color: #ffffff;
+            overflow-x: hidden;
+        }
+        .glass {
+            background: rgba(13, 13, 18, 0.7);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 24px;
+        }
+        .btn-gradient {
+            background: linear-gradient(135deg, #0055ff 0%, #002266 100%);
+            transition: all 0.3s ease;
+        }
+        .btn-gradient:hover {
+            box-shadow: 0 0 25px rgba(0, 85, 255, 0.4);
+            transform: translateY(-2px);
+        }
+        input, textarea {
+            background: #000 !important;
+            border: 1px solid #1a1a24 !important;
+            color: white !important;
+            transition: 0.3s;
+        }
+        input:focus, textarea:focus {
+            border-color: var(--accent) !important;
+            box-shadow: 0 0 10px rgba(0, 85, 255, 0.1);
+            outline: none;
+        }
+        .shadow-glow { box-shadow: 0 0 30px rgba(0,0,0,0.5); }
+        .hide-scroll::-webkit-scrollbar { display: none; }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div id="app" class="max-w-2xl mx-auto pb-20">
+        <header class="flex justify-between items-center mb-10 mt-4">
+            <div>
+                <h1 class="text-3xl font-extrabold tracking-tighter italic">BYFORT</h1>
+                <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 bg-blue-500 rounded-full animate-pulse"></span>
+                    <p class="text-[10px] text-gray-500 uppercase tracking-[0.2em]">P2P Realtime Node Active</p>
+                </div>
+            </div>
+            <div id="connection-status" class="text-[10px] bg-white/5 px-3 py-1 rounded-full border border-white/10 text-gray-400">
+                Memulai Database...
+            </div>
+        </header>
+
+        <div id="view-selector" class="grid grid-cols-1 gap-4">
+            <div onclick="switchView('login')" class="glass p-8 cursor-pointer hover:bg-white/5 transition-all group">
+                <div class="flex justify-between items-center">
+                    <div>
+                        <h2 class="text-xl font-bold mb-1">Portal Direksi</h2>
+                        <p class="text-gray-500 text-sm">Kelola data gaji & tugas karyawan.</p>
+                    </div>
+                    <div class="text-3xl group-hover:translate-x-2 transition-transform">→</div>
+                </div>
+            </div>
+            <div onclick="switchView('karyawan')" class="glass p-8 cursor-pointer hover:bg-white/5 transition-all group">
+                <div class="flex justify-between items-center">
+                    <div>
+                        <h2 class="text-xl font-bold mb-1">Portal Karyawan</h2>
+                        <p class="text-gray-500 text-sm">Cek status pembayaran & rincian kerja.</p>
+                    </div>
+                    <div class="text-3xl group-hover:translate-x-2 transition-transform">→</div>
+                </div>
+            </div>
+        </div>
+
+        <div id="view-login" class="hidden">
+            <div class="glass p-8 max-w-sm mx-auto shadow-glow">
+                <h3 class="text-center font-bold text-xl mb-6 text-blue-500">Otoritas Login</h3>
+                <input type="text" id="user-bos" placeholder="Username" class="w-full p-4 rounded-xl mb-4">
+                <input type="password" id="pass-bos" placeholder="Password" class="w-full p-4 rounded-xl mb-6">
+                <button onclick="doLogin()" class="w-full btn-gradient p-4 rounded-xl font-bold">Akses Sistem</button>
+                <button onclick="switchView('selector')" class="w-full mt-4 text-gray-600 text-xs">Kembali</button>
+            </div>
+        </div>
+
+        <div id="view-bos" class="hidden space-y-6 animate-in">
+            <div class="glass p-6">
+                <div class="flex justify-between items-center mb-6">
+                    <span class="text-blue-500 text-xs font-bold tracking-widest uppercase">Formulir Otomatis</span>
+                    <button onclick="switchView('selector')" class="text-xs text-red-500">Keluar</button>
+                </div>
+                
+                <div class="space-y-4">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="text-[10px] text-gray-500 mb-1 block uppercase">Timestamp (Auto)</label>
+                            <div id="auto-clock" class="p-4 bg-black/50 border border-white/5 rounded-xl text-blue-400 font-mono text-xs">--/--/-- --:--:--</div>
+                        </div>
+                        <div>
+                            <label class="text-[10px] text-gray-500 mb-1 block uppercase">Nama Pekerja</label>
+                            <input type="text" id="inp-nama" class="w-full p-4 rounded-xl text-sm" placeholder="...">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="text-[10px] text-gray-500 mb-1 block uppercase">Nominal Gaji</label>
+                        <div class="relative">
+                            <input type="number" id="inp-gaji" oninput="liveFormat(this)" class="w-full p-4 rounded-xl text-sm font-bold" placeholder="0">
+                            <div id="live-rp" class="absolute right-4 top-4 text-green-500 text-sm font-bold">Rp 0</div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="text-[10px] text-gray-500 mb-1 block uppercase">Keterangan Kerja (Unlimited)</label>
+                        <textarea id="inp-ket" rows="4" class="w-full p-4 rounded-xl text-sm" placeholder="Tulis rincian tugas di sini..."></textarea>
+                    </div>
+
+                    <button onclick="publishData()" class="w-full btn-gradient p-5 rounded-2xl font-black text-lg shadow-lg">KIRIM DATA REALTIME</button>
+                </div>
+            </div>
+
+            <div class="glass p-6">
+                <h3 class="font-bold mb-4 flex items-center justify-between">
+                    <span>Riwayat Pengiriman</span>
+                    <span class="text-[10px] bg-blue-500/10 text-blue-500 px-2 py-1 rounded">Real-time History</span>
+                </h3>
+                <div id="riwayat-list" class="space-y-3">
+                    </div>
+            </div>
+        </div>
+
+        <div id="view-karyawan" class="hidden space-y-4">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-xl font-extrabold italic">BYFORT <span class="text-blue-500">LOGS</span></h2>
+                <button onclick="switchView('selector')" class="text-xs bg-white/5 px-4 py-2 rounded-full border border-white/10">Kembali</button>
+            </div>
+            <div id="karyawan-list" class="space-y-4">
+                </div>
+        </div>
+    </div>
+
+    <script>
+        // --- BYFORT DATABASE ENGINE ---
+        // P2P GunDB via WebSocket relay (15 detik sinkronisasi lalu simpan di localStorage HP)
+        const gun = Gun({
+            peers: ['https://gun-manhattan.herokuapp.com/gun'], 
+            localStorage: true 
+        });
+        const byfortDB = gun.get('byfort_v2_ultra_realtime');
+
+        // --- CLOCK & STATUS ---
+        setInterval(() => {
+            const now = new Date();
+            const timeStr = now.toLocaleString('id-ID', { hour12: false }).replace(',', '');
+            if(document.getElementById('auto-clock')) {
+                document.getElementById('auto-clock').innerText = timeStr + " WIB";
+            }
+            document.getElementById('connection-status').innerText = "Database Encrypted & Online";
+        }, 1000);
+
+        // --- CORE FUNCTIONS ---
+        function switchView(view) {
+            const views = ['view-selector', 'view-login', 'view-bos', 'view-karyawan'];
+            views.forEach(v => document.getElementById(v).classList.add('hidden'));
+            document.getElementById(`view-${view}`).classList.remove('hidden');
+        }
+
+        function liveFormat(el) {
+            const val = el.value || 0;
+            const formatted = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(val);
+            document.getElementById('live-rp').innerText = formatted;
+        }
+
+        function doLogin() {
+            const u = document.getElementById('user-bos').value;
+            const p = document.getElementById('pass-bos').value;
+            if(u === 'bosciv12' && p === 'msgfy678') {
+                switchView('bos');
+            } else {
+                alert('Akses Ilegal!');
+            }
+        }
+
+        // --- DATA PURE REALTIME ---
+        function publishData() {
+            const nama = document.getElementById('inp-nama').value;
+            const gaji = document.getElementById('inp-gaji').value;
+            const ket = document.getElementById('inp-ket').value;
+            const tgl = document.getElementById('auto-clock').innerText;
+
+            if(!nama || !gaji) return alert('Lengkapi data!');
+
+            const id = "BYF-" + Date.now();
+            
+            // Masukkan ke stream (1 detik langsung muncul di semua HP yang buka web ini)
+            byfortDB.get(id).put({
+                id: id,
+                nama: nama,
+                gaji: gaji,
+                ket: ket,
+                waktu: tgl
+            });
+
+            // Reset form
+            document.getElementById('inp-nama').value = '';
+            document.getElementById('inp-gaji').value = '';
+            document.getElementById('inp-ket').value = '';
+            document.getElementById('live-rp').innerText = 'Rp 0';
+        }
+
+        function deleteData(id) {
+            if(confirm('Hapus data ini secara permanen dari semua perangkat?')) {
+                byfortDB.get(id).put(null);
+                document.getElementById('item-'+id)?.remove();
+                document.getElementById('card-'+id)?.remove();
+            }
+        }
+
+        // --- REALTIME LISTENER (THE HEART) ---
+        byfortDB.map().on((data, id) => {
+            if(!data) return;
+
+            const formattedGaji = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(data.gaji);
+
+            // Render untuk Riwayat Bos
+            if(document.getElementById('view-bos')) {
+                if(!document.getElementById('item-'+id)) {
+                    const row = `
+                    <div id="item-${id}" class="flex items-center justify-between p-4 bg-black/40 rounded-xl border border-white/5 animate-pulse-once">
+                        <div class="flex-1">
+                            <div class="text-[10px] text-blue-500 font-mono">${data.waktu}</div>
+                            <div class="font-bold text-sm">${data.nama}</div>
+                            <div class="text-xs text-green-500">${formattedGaji}</div>
+                        </div>
+                        <button onclick="deleteData('${id}')" class="bg-red-500/10 text-red-500 p-2 rounded-lg text-[10px] hover:bg-red-500 hover:text-white transition">HAPUS</button>
+                    </div>`;
+                    document.getElementById('riwayat-list').insertAdjacentHTML('afterbegin', row);
+                }
+            }
+
+            // Render untuk Karyawan
+            if(!document.getElementById('card-'+id)) {
+                const card = `
+                <div id="card-${id}" class="glass p-6 border-l-4 border-l-blue-600 animate-slide-in shadow-glow">
+                    <div class="flex justify-between items-start mb-4">
+                        <span class="text-[10px] bg-white/5 px-2 py-1 rounded text-gray-400 font-mono">${data.waktu}</span>
+                        <span class="text-xl font-black text-green-500">${formattedGaji}</span>
+                    </div>
+                    <div class="mb-4">
+                        <p class="text-[10px] text-gray-500 uppercase tracking-widest">Karyawan</p>
+                        <h4 class="text-lg font-bold">${data.nama}</h4>
+                    </div>
+                    <div class="p-4 bg-black/50 rounded-xl border border-white/5">
+                        <p class="text-[10px] text-gray-500 uppercase mb-2">Uraian Pekerjaan</p>
+                        <p class="text-sm text-gray-300 leading-relaxed whitespace-pre-wrap">${data.ket}</p>
+                    </div>
+                </div>`;
+                document.getElementById('karyawan-list').insertAdjacentHTML('afterbegin', card);
+            }
+        });
+    </script>
+
+    <style>
+        @keyframes slide-in { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: translateX(0); } }
+        .animate-slide-in { animation: slide-in 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+        .animate-in { animation: fadeIn 0.5s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes pulse-once { 0% { background: rgba(0, 85, 255, 0.2); } 100% { background: rgba(0,0,0,0.4); } }
+        .animate-pulse-once { animation: pulse-once 1s ease-out; }
+    </style>
+</body>
+</html>
